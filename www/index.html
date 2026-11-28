@@ -1,80 +1,78 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
- <meta charset="UTF-8" />
- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
- <title>LPU Robotics & Automation Notes</title>
- <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LPU Robotics & AI Notes</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
- <header class="app-header">
- <div class="header-top">
- <div>
- <h1>LPU Notes</h1>
- <span class="subtitle">B.Tech Robotics &amp; Automation</span>
- </div>
- <div class="header-controls">
- <select id="termSelect" class="term-select" onchange="changeTerm(this.value)">
- <option value="Term 1">Term 1 (Sem 1)</option>
- <option value="Term 2">Term 2 (Sem 2)</option>
- <option value="Term 3">Term 3 (Sem 3)</option>
- <option value="Term 4">Term 4 (Sem 4)</option>
- <option value="Term 5">Term 5 (Sem 5)</option>
- <option value="Term 6">Term 6 (Sem 6)</option>
- <option value="Term 7">Term 7 (Sem 7)</option>
- <option value="Term 8">Term 8 (Sem 8)</option>
- </select>
- <button id="filterStarredBtn" class="btn-pill" onclick="toggleStarFilter()">★ Exam</button>
- </div>
- </div>
- <input type="search" id="searchInput" class="search-bar" placeholder="Search topic, unit, or 
-keyword..." oninput="renderNotes()" />
- </header>
- <main class="container">
- <div class="tabs-wrapper">
- <div class="tabs" id="tabs"></div>
- <div class="active-course-banner" id="activeCourseBanner"></div>
- <div class="add-subject">
- <input type="text" id="newSubjectInput" placeholder="Add elective / custom course (e.g., 
-PEL121)..." />
- <button class="btn btn-primary" onclick="addSubject()">+ Course</button>
- </div>
- </div>
- <section class="note-form">
- <div class="form-row">
- <input type="text" id="noteTitle" placeholder="Lecture topic..." />
- </div>
- <div class="form-row">
- <select id="noteUnit">
- <option value="Unit 1">Unit 1</option>
- <option value="Unit 2">Unit 2</option>
- <option value="Unit 3">Unit 3</option>
- <option value="Unit 4">Unit 4</option>
- <option value="Unit 5">Unit 5</option>
- <option value="Unit 6">Unit 6</option>
- <option value="Lab / Practical">Lab / Practical</option>
- </select>
- <select id="noteExamTag">
- <option value="Regular">Regular Class</option>
- <option value="CA">CA</option>
- <option value="MTE">MTE</option>
+  <header class="app-header">
+    <div class="header-top">
+      <div>
+        <h1>LPU Notes</h1>
+        <span class="subtitle">B.Tech Robotics &amp; AI</span>
+      </div>
+      <div class="header-controls">
+        <select id="termSelect" class="term-select" onchange="changeTerm(this.value)">
+          <option value="Term 1">Term 1 (Sem 1)</option>
+          <option value="Term 2">Term 2 (Sem 2)</option>
+          <option value="Term 3">Term 3 (Sem 3)</option>
+          <option value="Term 4">Term 4 (Sem 4)</option>
+          <option value="Term 5">Term 5 (Sem 5)</option>
+          <option value="Term 6">Term 6 (Sem 6)</option>
+          <option value="Term 7">Term 7 (Sem 7)</option>
+          <option value="Term 8">Term 8 (Sem 8)</option>
+        </select>
+        <button id="filterStarredBtn" class="btn-pill" onclick="toggleStarFilter()">★ Exam</button>
+      </div>
+    </div>
+    <input type="search" id="searchInput" class="search-bar" placeholder="Search topic, unit, or keyword..." oninput="renderNotes()" />
+  </header>
 
-<option value="ETE">ETE</option>
- </select>
- <input type="date" id="noteDate" />
- </div>
- <textarea id="noteContent" rows="4" placeholder="Write lecture points, formulas, or lab 
-steps..."></textarea>
- <div class="form-actions">
- <button class="btn btn-primary btn-full" id="saveBtn" onclick="saveNote()">Save Note</
-button>
- <button class="btn btn-secondary" id="cancelEditBtn" style="display:none;" 
-onclick="cancelEdit()">Cancel</button>
- </div>
- </section>
- <div class="unit-filter-bar" id="unitFilterBar"></div>
- <section class="notes-list" id="notesList"></section>
- </main>
- <script src="app.js"></script>
+  <main class="container">
+    <div class="tabs-wrapper">
+      <div class="tabs" id="tabs"></div>
+      <div class="active-course-banner" id="activeCourseBanner"></div>
+      <div class="add-subject">
+        <input type="text" id="newSubjectInput" placeholder="Add elective / custom course (e.g., PEL121)..." />
+        <button class="btn btn-primary" onclick="addSubject()">+ Course</button>
+      </div>
+    </div>
+
+    <section class="note-form">
+      <div class="form-row">
+        <input type="text" id="noteTitle" placeholder="Lecture topic..." />
+      </div>
+      <div class="form-row">
+        <select id="noteUnit">
+          <option value="Unit 1">Unit 1</option>
+          <option value="Unit 2">Unit 2</option>
+          <option value="Unit 3">Unit 3</option>
+          <option value="Unit 4">Unit 4</option>
+          <option value="Unit 5">Unit 5</option>
+          <option value="Unit 6">Unit 6</option>
+          <option value="Lab / Practical">Lab / Practical</option>
+        </select>
+        <select id="noteExamTag">
+          <option value="Regular">Regular Class</option>
+          <option value="CA">CA</option>
+          <option value="MTE">MTE</option>
+          <option value="ETE">ETE</option>
+        </select>
+        <input type="date" id="noteDate" />
+      </div>
+      <textarea id="noteContent" rows="4" placeholder="Write lecture points, formulas, or lab steps..."></textarea>
+      <div class="form-actions">
+        <button class="btn btn-primary btn-full" id="saveBtn" onclick="saveNote()">Save Note</button>
+        <button class="btn btn-secondary" id="cancelEditBtn" style="display:none;" onclick="cancelEdit()">Cancel</button>
+      </div>
+    </section>
+
+    <div class="unit-filter-bar" id="unitFilterBar"></div>
+    <section class="notes-list" id="notesList"></section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>
