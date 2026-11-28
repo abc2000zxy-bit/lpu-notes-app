@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>LPU Robotics & AI Notes</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -24,10 +25,13 @@
           <option value="Term 7">Term 7 (Sem 7)</option>
           <option value="Term 8">Term 8 (Sem 8)</option>
         </select>
-        <button id="filterStarredBtn" class="btn-pill" onclick="toggleStarFilter()">★ Exam</button>
+        <button id="filterStarredBtn" class="btn-pill"
+                onclick="toggleStarFilter()">★ Exam</button>
       </div>
     </div>
-    <input type="search" id="searchInput" class="search-bar" placeholder="Search topic, unit, or keyword..." oninput="renderNotes()" />
+    <input type="search" id="searchInput" class="search-bar"
+           placeholder="Search topic, unit, or keyword..."
+           oninput="renderNotes()" />
   </header>
 
   <main class="container">
@@ -35,7 +39,8 @@
       <div class="tabs" id="tabs"></div>
       <div class="active-course-banner" id="activeCourseBanner"></div>
       <div class="add-subject">
-        <input type="text" id="newSubjectInput" placeholder="Add elective / custom course (e.g., PEL121)..." />
+        <input type="text" id="newSubjectInput"
+               placeholder="Add elective / custom course (e.g., PEL121)..." />
         <button class="btn btn-primary" onclick="addSubject()">+ Course</button>
       </div>
     </div>
@@ -62,16 +67,63 @@
         </select>
         <input type="date" id="noteDate" />
       </div>
-      <textarea id="noteContent" rows="4" placeholder="Write lecture points, formulas, or lab steps..."></textarea>
+      <div class="ink-row">
+        <button class="btn btn-ink btn-full" id="openPadBtn"
+                onclick="openPad()">✍ Write with pen</button>
+      </div>
+      <div class="ink-preview" id="inkPreview"></div>
+      <textarea id="noteContent" rows="4"
+                placeholder="Write lecture points, formulas, or lab steps..."></textarea>
       <div class="form-actions">
-        <button class="btn btn-primary btn-full" id="saveBtn" onclick="saveNote()">Save Note</button>
-        <button class="btn btn-secondary" id="cancelEditBtn" style="display:none;" onclick="cancelEdit()">Cancel</button>
+        <button class="btn btn-primary btn-full" id="saveBtn"
+                onclick="saveNote()">Save Note</button>
+        <button class="btn btn-secondary" id="cancelEditBtn"
+                style="display:none;" onclick="cancelEdit()">Cancel</button>
       </div>
     </section>
 
     <div class="unit-filter-bar" id="unitFilterBar"></div>
     <section class="notes-list" id="notesList"></section>
   </main>
+
+  <div id="padOverlay" class="pad-overlay" style="display:none;">
+    <div class="pad-toolbar">
+      <div class="pad-row">
+        <button class="pad-btn" data-tool="pen" onclick="setTool('pen')">✎ Pen</button>
+        <button class="pad-btn" data-tool="eraser"
+                onclick="setTool('eraser')">⌫ Eraser</button>
+        <button class="pad-btn" data-tool="hand"
+                onclick="setTool('hand')">Scroll</button>
+        <span class="pad-sep"></span>
+        <button class="dot active" data-color="#111827" style="background:#111827"
+                onclick="setColor('#111827')"></button>
+        <button class="dot" data-color="#1d4ed8" style="background:#1d4ed8"
+                onclick="setColor('#1d4ed8')"></button>
+        <button class="dot" data-color="#dc2626" style="background:#dc2626"
+                onclick="setColor('#dc2626')"></button>
+        <button class="dot" data-color="#16a34a" style="background:#16a34a"
+                onclick="setColor('#16a34a')"></button>
+        <span class="pad-sep"></span>
+        <button class="size-btn" data-size="3" onclick="setSize(3)">
+          <i style="width:4px;height:4px"></i></button>
+        <button class="size-btn active" data-size="5" onclick="setSize(5)">
+          <i style="width:7px;height:7px"></i></button>
+        <button class="size-btn" data-size="9" onclick="setSize(9)">
+          <i style="width:11px;height:11px"></i></button>
+      </div>
+      <div class="pad-row">
+        <button class="pad-btn" id="undoBtn" onclick="padUndo()">↶ Undo</button>
+        <button class="pad-btn" onclick="padClear()">Clear</button>
+        <button class="pad-btn" onclick="padMoreSpace()">+ Space</button>
+        <button class="pad-btn" id="penOnlyBtn"
+                onclick="togglePenOnly()">Pen only: OFF</button>
+        <button class="pad-btn pad-done" onclick="closePad()">Done ✓</button>
+      </div>
+    </div>
+    <div class="pad-scroll" id="padScroll">
+      <canvas id="padCanvas"></canvas>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
