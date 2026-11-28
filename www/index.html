@@ -27,6 +27,7 @@
         </select>
         <button id="filterStarredBtn" class="btn-pill"
                 onclick="toggleStarFilter()">★ Exam</button>
+        <button class="btn-pill" onclick="toggleSettings()">Menu</button>
       </div>
     </div>
     <input type="search" id="searchInput" class="search-bar"
@@ -35,6 +36,42 @@
   </header>
 
   <main class="container">
+    <section class="settings-panel" id="settingsPanel" style="display:none;">
+      <div class="set-row">
+        <span class="set-label">Theme</span>
+        <button class="theme-dot t-sunset" data-name="sunset"
+                onclick="setTheme('sunset')"></button>
+        <button class="theme-dot t-ocean" data-name="ocean"
+                onclick="setTheme('ocean')"></button>
+        <button class="theme-dot t-forest" data-name="forest"
+                onclick="setTheme('forest')"></button>
+        <button class="theme-dot t-violet" data-name="violet"
+                onclick="setTheme('violet')"></button>
+        <button class="set-btn" id="darkBtn" onclick="toggleDark()">Dark: OFF</button>
+      </div>
+      <div class="set-row">
+        <span class="set-label">Text size</span>
+        <button class="set-btn" onclick="changeFont(-1)">A-</button>
+        <span id="fontVal">14</span>
+        <button class="set-btn" onclick="changeFont(1)">A+</button>
+        <span class="set-label">Sort</span>
+        <select id="sortSelect" class="set-select" onchange="setSort(this.value)">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+        </select>
+      </div>
+      <div class="set-row">
+        <span class="set-label">Safety</span>
+        <button class="set-btn" onclick="backupCopy()">Backup (copy)</button>
+        <button class="set-btn" onclick="showRestore()">Restore</button>
+      </div>
+      <textarea id="backupBox" class="backup-box" rows="4"
+                style="display:none;" placeholder="Paste backup here..."></textarea>
+      <button id="restoreGo" class="set-btn" style="display:none;"
+              onclick="restoreBackup()">Restore now</button>
+      <div class="set-msg" id="backupMsg"></div>
+    </section>
+
     <div class="tabs-wrapper">
       <div class="tabs" id="tabs"></div>
       <div class="active-course-banner" id="activeCourseBanner"></div>
@@ -47,10 +84,11 @@
 
     <section class="note-form">
       <div class="form-row">
-        <input type="text" id="noteTitle" placeholder="Lecture topic..." />
+        <input type="text" id="noteTitle" placeholder="Lecture topic..."
+               oninput="scheduleAutoSave()" />
       </div>
       <div class="form-row">
-        <select id="noteUnit">
+        <select id="noteUnit" onchange="scheduleAutoSave()">
           <option value="Unit 1">Unit 1</option>
           <option value="Unit 2">Unit 2</option>
           <option value="Unit 3">Unit 3</option>
@@ -59,69 +97,106 @@
           <option value="Unit 6">Unit 6</option>
           <option value="Lab / Practical">Lab / Practical</option>
         </select>
-        <select id="noteExamTag">
+        <select id="noteExamTag" onchange="scheduleAutoSave()">
           <option value="Regular">Regular Class</option>
           <option value="CA">CA</option>
           <option value="MTE">MTE</option>
           <option value="ETE">ETE</option>
         </select>
-        <input type="date" id="noteDate" />
+        <input type="date" id="noteDate" onchange="scheduleAutoSave()" />
       </div>
       <div class="ink-row">
         <button class="btn btn-ink btn-full" id="openPadBtn"
                 onclick="openPad()">✍ Write with pen</button>
       </div>
       <div class="ink-preview" id="inkPreview"></div>
-      <textarea id="noteContent" rows="4"
+      <textarea id="noteContent" rows="4" oninput="scheduleAutoSave()"
                 placeholder="Write lecture points, formulas, or lab steps..."></textarea>
+      <div class="save-line"><span id="saveStatus">Auto-save on</span></div>
       <div class="form-actions">
         <button class="btn btn-primary btn-full" id="saveBtn"
-                onclick="saveNote()">Save Note</button>
-        <button class="btn btn-secondary" id="cancelEditBtn"
-                style="display:none;" onclick="cancelEdit()">Cancel</button>
+                onclick="saveNote()">✓ Save note</button>
       </div>
     </section>
 
     <div class="unit-filter-bar" id="unitFilterBar"></div>
+    <div class="stats-line" id="statsLine"></div>
     <section class="notes-list" id="notesList"></section>
   </main>
 
   <div id="padOverlay" class="pad-overlay" style="display:none;">
     <div class="pad-toolbar">
-      <div class="pad-row">
-        <button class="pad-btn" data-tool="pen" onclick="setTool('pen')">✎ Pen</button>
-        <button class="pad-btn" data-tool="eraser"
-                onclick="setTool('eraser')">⌫ Eraser</button>
-        <button class="pad-btn" data-tool="hand"
-                onclick="setTool('hand')">Scroll</button>
-        <span class="pad-sep"></span>
-        <button class="dot active" data-color="#111827" style="background:#111827"
-                onclick="setColor('#111827')"></button>
-        <button class="dot" data-color="#1d4ed8" style="background:#1d4ed8"
-                onclick="setColor('#1d4ed8')"></button>
-        <button class="dot" data-color="#dc2626" style="background:#dc2626"
-                onclick="setColor('#dc2626')"></button>
-        <button class="dot" data-color="#16a34a" style="background:#16a34a"
-                onclick="setColor('#16a34a')"></button>
-        <span class="pad-sep"></span>
-        <button class="size-btn" data-size="3" onclick="setSize(3)">
-          <i style="width:4px;height:4px"></i></button>
-        <button class="size-btn active" data-size="5" onclick="setSize(5)">
-          <i style="width:7px;height:7px"></i></button>
-        <button class="size-btn" data-size="9" onclick="setSize(9)">
-          <i style="width:11px;height:11px"></i></button>
+      <div id="padTools">
+        <div class="pad-row">
+          <button class="pad-btn" data-tool="pen" onclick="setTool('pen')">✎ Pen</button>
+          <button class="pad-btn" data-tool="marker"
+                  onclick="setTool('marker')">Marker</button>
+          <button class="pad-btn" data-tool="eraser"
+                  onclick="setTool('eraser')">⌫ Eraser</button>
+          <button class="pad-btn" data-tool="hand" onclick="setTool('hand')">Pan</button>
+          <span class="pad-sep"></span>
+          <button class="size-btn" data-size="3" onclick="setSize(3)">
+            <i style="width:4px;height:4px"></i></button>
+          <button class="size-btn active" data-size="5" onclick="setSize(5)">
+            <i style="width:7px;height:7px"></i></button>
+          <button class="size-btn" data-size="9" onclick="setSize(9)">
+            <i style="width:11px;height:11px"></i></button>
+        </div>
+        <div class="pad-row">
+          <button class="dot active" data-color="#111827" style="background:#111827"
+                  onclick="setColor('#111827')"></button>
+          <button class="dot" data-color="#1d4ed8" style="background:#1d4ed8"
+                  onclick="setColor('#1d4ed8')"></button>
+          <button class="dot" data-color="#dc2626" style="background:#dc2626"
+                  onclick="setColor('#dc2626')"></button>
+          <button class="dot" data-color="#16a34a" style="background:#16a34a"
+                  onclick="setColor('#16a34a')"></button>
+          <input type="color" id="customColor" class="color-input" value="#7c3aed"
+                 oninput="setColor(this.value)" />
+          <span class="pad-sep"></span>
+          <button class="dot g-sunset" data-color="g:sunset"
+                  onclick="setColor('g:sunset')"></button>
+          <button class="dot g-ocean" data-color="g:ocean"
+                  onclick="setColor('g:ocean')"></button>
+          <button class="dot g-forest" data-color="g:forest"
+                  onclick="setColor('g:forest')"></button>
+          <button class="dot g-rainbow" data-color="g:rainbow"
+                  onclick="setColor('g:rainbow')"></button>
+        </div>
+        <div class="pad-row">
+          <button class="pad-btn" id="undoBtn" onclick="padUndo()">↶ Undo</button>
+          <button class="pad-btn" id="redoBtn" onclick="padRedo()">↷ Redo</button>
+          <button class="pad-btn" onclick="padClear()">Clear</button>
+          <button class="pad-btn" onclick="padMoreSpace()">+ Space</button>
+          <button class="pad-btn" id="penOnlyBtn"
+                  onclick="togglePenOnly()">Pen only: OFF</button>
+        </div>
       </div>
       <div class="pad-row">
-        <button class="pad-btn" id="undoBtn" onclick="padUndo()">↶ Undo</button>
-        <button class="pad-btn" onclick="padClear()">Clear</button>
-        <button class="pad-btn" onclick="padMoreSpace()">+ Space</button>
-        <button class="pad-btn" id="penOnlyBtn"
-                onclick="togglePenOnly()">Pen only: OFF</button>
+        <button class="pad-btn" onclick="zoomStep(-1)">Zoom -</button>
+        <button class="pad-btn" id="zoomVal" onclick="zoomFit()">100%</button>
+        <button class="pad-btn" onclick="zoomStep(1)">Zoom +</button>
+        <button class="pad-btn" id="toolsBtn" onclick="toggleTools()">Hide tools</button>
+        <span class="pad-status" id="padStatus">Auto-save on</span>
         <button class="pad-btn pad-done" onclick="closePad()">Done ✓</button>
       </div>
     </div>
     <div class="pad-scroll" id="padScroll">
       <canvas id="padCanvas"></canvas>
+    </div>
+  </div>
+
+  <div id="viewOverlay" class="pad-overlay" style="display:none;">
+    <div class="pad-toolbar">
+      <div class="pad-row">
+        <button class="pad-btn" onclick="viewZoom(-1)">Zoom -</button>
+        <button class="pad-btn" id="viewZoomVal" onclick="viewFit()">100%</button>
+        <button class="pad-btn" onclick="viewZoom(1)">Zoom +</button>
+        <button class="pad-btn pad-done" onclick="closeViewer()">Close</button>
+      </div>
+    </div>
+    <div class="pad-scroll" id="viewScroll">
+      <div id="viewBox"></div>
     </div>
   </div>
 
