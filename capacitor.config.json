@@ -1,6 +1,6 @@
 {
-  "appId": "com.lpu.roboticsnotes",
-  "appName": "LPU Notes",
-  "webDir": "www",
-  "bundledWebRuntime": false
+ "appId": "com.lpu.roboticsnotes",
+ "appName": "LPU Notes",
+ "webDir": "www",
+ "bundledWebRuntime": false
 }
