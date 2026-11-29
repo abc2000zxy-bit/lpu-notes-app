@@ -8,6 +8,32 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div id="errBar" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:999;
+       background:#b91c1c;color:#ffffff;font:12px monospace;padding:8px;
+       white-space:pre-wrap;"></div>
+  <script>
+    function showFatal(msg) {
+      var bar = document.getElementById("errBar");
+      bar.style.display = "block";
+      bar.textContent += msg + "\n";
+    }
+    window.addEventListener("error", function (e) {
+      if (e.target && e.target.tagName === "SCRIPT") {
+        showFatal("Missing file: " + String(e.target.src).split("/").pop());
+      } else {
+        showFatal(e.message + " (" + String(e.filename || "").split("/").pop() +
+                  ":" + e.lineno + ")");
+      }
+    }, true);
+    window.addEventListener("unhandledrejection", function (e) {
+      showFatal("Error: " + (e.reason && e.reason.message ? e.reason.message : e.reason));
+    });
+    setTimeout(function () {
+      if (!window.bootDone) {
+        showFatal("Start-up is taking too long. Check app1.js to app6.js.");
+      }
+    }, 9000);
+  </script>
   <header class="app-header">
     <div class="header-top">
       <div>
@@ -121,7 +147,7 @@
     </section>
 
     <div class="unit-filter-bar" id="unitFilterBar"></div>
-    <div class="stats-line" id="statsLine"></div>
+    <div class="stats-line" id="statsLine">Loading your notes...</div>
     <section class="notes-list" id="notesList"></section>
   </main>
 
