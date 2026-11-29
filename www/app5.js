@@ -140,17 +140,29 @@ function touchList() {
 function startPinch() {
   const t = touchList();
   const d = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) || 1;
-  pad.pinch = { d0: d, z0: pad.zoom, z: pad.zoom };
+  pad.pinch = {
+    d0: d, z0: pad.zoom, z: pad.zoom, engaged: false,
+    mx: (t[0].x + t[1].x) / 2, my: (t[0].y + t[1].y) / 2
+  };
   pad.pan = null;
 }
 
 function movePinch() {
   const t = touchList();
   if (t.length < 2 || !pad.pinch) return;
-  const d = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y);
-  const z = clampZoom((pad.pinch.z0 * d) / pad.pinch.d0);
-  previewZoom(z, (t[0].x + t[1].x) / 2, (t[0].y + t[1].y) / 2);
-  pad.pinch.z = z;
+  const pc = pad.pinch;
+  const mx = (t[0].x + t[1].x) / 2;
+  const my = (t[0].y + t[1].y) / 2;
+  const ratio = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) / pc.d0;
+  if (!pc.engaged && Math.abs(ratio - 1) > 0.08) pc.engaged = true;
+  const z = pc.engaged ? clampZoom(pc.z0 * ratio) : pc.z0;
+  previewZoom(z, mx, my);
+  const scroll = padScrollEl();
+  scroll.scrollLeft -= mx - pc.mx;
+  scroll.scrollTop -= my - pc.my;
+  pc.mx = mx;
+  pc.my = my;
+  pc.z = z;
 }
 
 function endPinch() {
@@ -204,7 +216,7 @@ function liveSegment(a, b) {
   const ctx = padCtx();
   ctx.strokeStyle = strokeStyleFor(ctx, pad.drawing);
   const t = pad.drawing.t;
-  ctx.lineWidth = t ? penWidth(t, pad.drawing.w, b[2]) : pad.drawing.w;
+  ctx.lineWidth = t ? segWidth(t, pad.drawing.w, b[2], a, b) : pad.drawing.w;
   ctx.beginPath();
   ctx.moveTo(a[0], a[1]);
   ctx.lineTo(b[0], b[1]);
