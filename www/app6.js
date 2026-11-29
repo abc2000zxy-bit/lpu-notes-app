@@ -339,11 +339,27 @@ function render() {
   renderInkPreview();
 }
 
+function fatal(msg) {
+  console.error(msg);
+  if (typeof showFatal === "function") showFatal(msg);
+}
+
 async function boot() {
-  state = await loadStateAsync();
+  try {
+    state = await loadStateAsync();
+  } catch (e) {
+    fatal("Could not load saved notes: " + e);
+    dbBroken = true;
+    state = readLegacyState() || freshState();
+  }
   if (!state.activeTerm) state.activeTerm = "Term 1";
   document.getElementById("termSelect").value = state.activeTerm;
-  render();
+  try {
+    render();
+  } catch (e) {
+    fatal("Could not draw the screen: " + e);
+  }
+  window.bootDone = true;
   try {
     if (navigator.storage && navigator.storage.persist) {
       navigator.storage.persist();
