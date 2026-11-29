@@ -1,4 +1,4 @@
-// Part 1 of 6
+// Part 1 of 6: settings keys, course list, gradients, storage layer
 const STORAGE_KEY = "lpu_robotics_notes_all_sems_v1";
 const UI_KEY = "lpu_notes_ui_v1";
 
@@ -89,24 +89,139 @@ const GRADIENTS = {
   rainbow: ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#8b5cf6"]
 };
 
-function loadState() {
-  const fresh = {
+function freshState() {
+  return {
     activeTerm: "Term 1",
     activeCourseCode: "CHE110",
     curriculum: DEFAULT_CURRICULUM,
     notes: []
   };
+}
+
+function validState(x) {
+  return !!(x && x.curriculum && Array.isArray(x.notes));
+}
+
+function readLegacyState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.curriculum && Array.isArray(saved.notes)) return saved;
+    if (validState(saved)) return saved;
   } catch (e) {
-    console.error("Could not read saved notes:", e);
+    console.error("Could not read old saved notes:", e);
   }
-  return fresh;
+  return null;
+}
+
+/* IndexedDB: large, safe storage for notes and handwriting */
+
+const DB_NAME = "lpu_notes_db";
+const DB_STORE = "kv";
+let dbPromise = null;
+let dbOpen = false;
+let dbBroken = false;
+let writeChain = Promise.resolve(true);
+
+function openDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (db) => {
+      if (settled) return;
+      settled = true;
+      dbOpen = !!db;
+      resolve(db);
+    };
+    if (!window.indexedDB) {
+      finish(null);
+      return;
+    }
+    setTimeout(() => finish(null), 4000);
+    try {
+      const req = window.indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore(DB_STORE);
+      };
+      req.onsuccess = () => finish(req.result);
+      req.onerror = () => finish(null);
+      req.onblocked = () => finish(null);
+    } catch (e) {
+      finish(null);
+    }
+  });
+  return dbPromise;
+}
+
+function idbGet(db, key) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ ok: false }), 5000);
+    try {
+      const r = db.transaction(DB_STORE).objectStore(DB_STORE).get(key);
+      r.onsuccess = () => {
+        clearTimeout(timer);
+        resolve({ ok: true, value: r.result });
+      };
+      r.onerror = () => {
+        clearTimeout(timer);
+        resolve({ ok: false });
+      };
+    } catch (e) {
+      clearTimeout(timer);
+      resolve({ ok: false });
+    }
+  });
+}
+
+function idbPut(db, key, value) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 8000);
+    const done = (ok) => {
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    try {
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).put(value, key);
+      tx.oncomplete = () => done(true);
+      tx.onerror = () => done(false);
+      tx.onabort = () => done(false);
+    } catch (e) {
+      done(false);
+    }
+  });
+}
+
+async function loadStateAsync() {
+  const db = await openDb();
+  if (!db) {
+    dbBroken = true;
+    return readLegacyState() || freshState();
+  }
+  const got = await idbGet(db, "state");
+  if (!got.ok) {
+    dbBroken = true;
+    return readLegacyState() || freshState();
+  }
+  if (validState(got.value)) return got.value;
+  const legacy = readLegacyState();
+  if (!legacy) return freshState();
+  const ok = await idbPut(db, "state", legacy);
+  const check = ok ? await idbGet(db, "state") : { ok: false };
+  if (check.ok && validState(check.value) &&
+      check.value.notes.length === legacy.notes.length) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {
+      console.error("Could not clear old storage:", e);
+    }
+  }
+  return legacy;
 }
 
 function loadUi() {
-  const fresh = { theme: "sunset", dark: false, fs: 14, sort: "new" };
+  const fresh = {
+    theme: "sunset", dark: false, fs: 14, sort: "new",
+    tpl: "lined", bg: "#ffffff"
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(UI_KEY));
     if (saved && typeof saved === "object") return Object.assign(fresh, saved);
@@ -114,61 +229,4 @@ function loadUi() {
     console.error("Could not read settings:", e);
   }
   return fresh;
-}
-
-let state = loadState();
-let ui = loadUi();
-let editingNoteId = null;
-let showOnlyStarred = false;
-let activeUnitFilter = "All";
-let autoTimer = null;
-let storageWarned = false;
-
-const PAD_W = 1000;
-const PAD_MAX_H = 6000;
-const RULE_GAP = 60;
-const MAX_PIXELS = 12000000;
-
-let ink = { strokes: [], h: 1400 };
-let undoStack = [];
-let redoStack = [];
-let svgSeq = 0;
-let viewer = { zoom: 1 };
-let pad = {
-  tool: "pen", color: "#111827", size: 5, penOnly: false, zoom: 1, scale: 1,
-  dpr: 1, drawing: null, pointerId: null, activeTool: "pen", erased: false,
-  eraseSnapshot: null, pan: null, touches: {}, pinch: null, raf: 0
-};
-
-function getTodayDate() {
-  const d = new Date();
-  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return local.toISOString().split("T")[0];
-}
-
-function clamp(n, lo, hi) {
-  return Math.min(hi, Math.max(lo, n));
-}
-
-/* ---------- Settings: theme, dark mode, text size, sort, backup ---------- */
-
-function saveUi() {
-  try {
-    localStorage.setItem(UI_KEY, JSON.stringify(ui));
-  } catch (e) {
-    console.error("Could not save settings:", e);
-  }
-}
-
-function applyUi() {
-  const root = document.documentElement;
-  root.setAttribute("data-theme", ui.theme);
-  root.setAttribute("data-dark", ui.dark ? "1" : "0");
-  root.style.setProperty("--fs", ui.fs + "px");
-  document.getElementById("darkBtn").textContent = "Dark: " + (ui.dark ? "ON" : "OFF");
-  document.getElementById("fontVal").textContent = ui.fs;
-  document.getElementById("sortSelect").value = ui.sort;
-  document.querySelectorAll(".theme-dot").forEach((b) => {
-    b.classList.toggle("active", b.dataset.name === ui.theme);
-  });
 }
