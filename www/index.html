@@ -170,14 +170,18 @@
             <i style="width:11px;height:11px"></i></button>
         </div>
         <div class="pad-row">
-          <button class="pad-btn" data-style="ball"
-                  onclick="setStyle('ball')">Ball pen</button>
-          <button class="pad-btn" data-style="fountain"
-                  onclick="setStyle('fountain')">Fountain</button>
-          <button class="pad-btn" data-style="brush"
-                  onclick="setStyle('brush')">Brush</button>
-          <button class="pad-btn" data-style="pencil"
-                  onclick="setStyle('pencil')">Pencil</button>
+          <button class="pad-btn style-btn" data-style="ball"
+                  onclick="setStyle('ball')">
+            <span class="style-prev" data-prev="ball"></span>Ball pen</button>
+          <button class="pad-btn style-btn" data-style="fountain"
+                  onclick="setStyle('fountain')">
+            <span class="style-prev" data-prev="fountain"></span>Fountain</button>
+          <button class="pad-btn style-btn" data-style="brush"
+                  onclick="setStyle('brush')">
+            <span class="style-prev" data-prev="brush"></span>Brush</button>
+          <button class="pad-btn style-btn" data-style="pencil"
+                  onclick="setStyle('pencil')">
+            <span class="style-prev" data-prev="pencil"></span>Pencil</button>
         </div>
         <div class="pad-row">
           <button class="dot active" data-color="#111827" style="background:#111827"
@@ -188,8 +192,8 @@
                   onclick="setColor('#dc2626')"></button>
           <button class="dot" data-color="#16a34a" style="background:#16a34a"
                   onclick="setColor('#16a34a')"></button>
-          <input type="color" id="customColor" class="color-input" value="#7c3aed"
-                 oninput="setColor(this.value)" />
+          <button class="dot wheel-dot" id="wheelBtn"
+                  onclick="openWheel()"></button>
           <span class="pad-sep"></span>
           <button class="dot g-sunset" data-color="g:sunset"
                   onclick="setColor('g:sunset')"></button>
@@ -242,6 +246,21 @@
     </div>
   </div>
 
+  <div id="wheelPanel" class="wheel-panel" style="display:none;">
+    <canvas id="wheelCanvas" class="wheel-canvas" width="440" height="440"></canvas>
+    <div class="wheel-row">
+      <span class="wheel-label">Brightness</span>
+      <input type="range" id="wheelV" min="10" max="100" value="100"
+             oninput="wheelBrightness(this.value)" />
+    </div>
+    <div class="wheel-row">
+      <span class="wheel-swatch" id="wheelSwatch"></span>
+      <span class="wheel-hex" id="wheelHex">#7c3aed</span>
+      <button class="pad-btn pad-done" onclick="closeWheel()">Use colour</button>
+    </div>
+    <div class="wheel-row" id="recentRow"></div>
+  </div>
+
   <div id="viewOverlay" class="pad-overlay" style="display:none;">
     <div class="pad-toolbar">
       <div class="pad-row">
@@ -261,6 +280,7 @@
   <script src="app3.js"></script>
   <script src="app4.js"></script>
   <script src="app5.js"></script>
+  <script src="app7.js"></script>
   <script src="app6.js"></script>
 </body>
 </html>
