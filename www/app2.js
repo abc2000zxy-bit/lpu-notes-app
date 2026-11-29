@@ -131,23 +131,44 @@ function isOutline(s) {
   return s.t === "fountain" || s.t === "brush" || s.t === "pencil";
 }
 
+const NIB_ANGLE = -0.6;
+
+function speedFactor(v) {
+  return clamp(1.3 - v / 14, 0.5, 1.3);
+}
+
+function nibFactor(phi) {
+  return 0.3 + 0.7 * Math.abs(Math.sin(phi - NIB_ANGLE));
+}
+
 function penWidth(type, base, p) {
   const q = p > 0 ? Math.min(1, p) : 0.5;
-  if (type === "fountain") return base * (0.35 + 1.6 * q);
-  if (type === "brush") return base * (0.25 + 3.2 * Math.pow(q, 1.3));
-  if (type === "pencil") return base * (0.6 + 0.8 * q);
+  if (type === "fountain") return base * (0.3 + 1.5 * q);
+  if (type === "brush") return base * 2.2 * (0.2 + 1.6 * Math.pow(q, 1.2));
+  if (type === "pencil") return base * (0.5 + 0.7 * q);
   return base;
 }
 
-function polyPath(poly) {
-  const m = poly.length;
-  const mid = (a, b) => [round1((a[0] + b[0]) / 2), round1((a[1] + b[1]) / 2)];
-  const first = mid(poly[m - 1], poly[0]);
-  let d = "M" + first[0] + " " + first[1];
-  for (let i = 0; i < m; i++) {
-    const c = poly[i];
-    const e = mid(c, poly[(i + 1) % m]);
-    d += "Q" + round1(c[0]) + " " + round1(c[1]) + " " + e[0] + " " + e[1];
+function segWidth(type, base, p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  let w = penWidth(type, base, p);
+  if (type === "fountain" || type === "brush") w *= speedFactor(Math.hypot(dx, dy));
+  if (type === "fountain") w *= nibFactor(Math.atan2(dy, dx));
+  return w;
+}
+
+function noise(i, k) {
+  const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+  return x - Math.floor(x) - 0.5;
+}
+
+function ringPath(cx, cy, r) {
+  let d = "";
+  for (let k = 0; k < 10; k++) {
+    const t = -(Math.PI * 2 * k) / 10;
+    d += (k ? "L" : "M") + round1(cx + Math.cos(t) * r) + " " +
+      round1(cy + Math.sin(t) * r);
   }
   return d + "Z";
 }
@@ -156,53 +177,72 @@ function outlinePath(s) {
   const pts = s.p;
   const n = pts.length;
   const base = Number(s.w) || 4;
-  let w = pts.map((pt) => penWidth(s.t, base, pt[2]));
-  for (let pass = 0; pass < 2; pass++) {
+  const type = s.t;
+  if (n === 1) {
+    return ringPath(pts[0][0], pts[0][1], penWidth(type, base, pts[0][2]) / 2);
+  }
+  const ang = [];
+  const spd = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(n - 1, i + 1)];
+    ang.push(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    spd.push(Math.hypot(b[0] - a[0], b[1] - a[1]) / (i === 0 || i === n - 1 ? 1 : 2));
+  }
+  let w = pts.map((pt, i) => {
+    let v = penWidth(type, base, pt[2]);
+    if (type === "fountain" || type === "brush") v *= speedFactor(spd[i]);
+    if (type === "fountain") v *= nibFactor(ang[i]);
+    return v;
+  });
+  const passes = type === "fountain" ? 1 : 2;
+  for (let pass = 0; pass < passes; pass++) {
     const prev = w.slice();
     w = prev.map((v, i) => (prev[Math.max(0, i - 1)] + v * 2 +
       prev[Math.min(n - 1, i + 1)]) / 4);
   }
-  if (s.t !== "pencil") {
-    w = w.map((v, i) => v * (0.45 + 0.55 * Math.min(1, (i + 1) / 4, (n - i) / 4)));
+  if (type !== "pencil") {
+    const tl = type === "brush" ? 8 : 4;
+    const floor = type === "brush" ? 0.25 : 0.45;
+    w = w.map((v, i) => v * (floor + (1 - floor) *
+      Math.min(1, (i + 1) / tl, (n - i) / tl)));
   }
-  if (n === 1) {
-    const ring = [];
-    for (let k = 0; k < 12; k++) {
-      const t = (Math.PI * 2 * k) / 12;
-      ring.push([pts[0][0] + Math.cos(t) * w[0] / 2, pts[0][1] + Math.sin(t) * w[0] / 2]);
-    }
-    return polyPath(ring);
-  }
-  const left = [];
-  const right = [];
-  const nx = [];
-  const ny = [];
-  for (let i = 0; i < n; i++) {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(n - 1, i + 1)];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
+  const c = pts.map((pt, i) => {
+    if (i === 0 || i === n - 1) return [pt[0], pt[1]];
+    const a = pts[i - 1];
+    const b = pts[i + 1];
+    return [(a[0] + 2 * pt[0] + b[0]) / 4, (a[1] + 2 * pt[1] + b[1]) / 4];
+  });
+  const jit = type === "pencil" ? Math.max(0.5, base * 0.2) : 0;
+  const rad = (i, k) => Math.max(0.2, w[i] / 2 + noise(i, k) * jit);
+  const pt2 = (x, y) => round1(x) + " " + round1(y);
+  let d = "";
+  let prevAng = null;
+  for (let i = 0; i < n - 1; i++) {
+    const dx = c[i + 1][0] - c[i][0];
+    const dy = c[i + 1][1] - c[i][1];
     const len = Math.hypot(dx, dy) || 1;
-    nx.push(-dy / len);
-    ny.push(dx / len);
-    const r = w[i] / 2;
-    left.push([pts[i][0] + nx[i] * r, pts[i][1] + ny[i] * r]);
-    right.push([pts[i][0] - nx[i] * r, pts[i][1] - ny[i] * r]);
+    const nx = -dy / len;
+    const ny = dx / len;
+    const l0 = rad(i, 1);
+    const l1 = rad(i + 1, 1);
+    const r0 = rad(i, 2);
+    const r1 = rad(i + 1, 2);
+    d += "M" + pt2(c[i][0] + nx * l0, c[i][1] + ny * l0) +
+      "L" + pt2(c[i + 1][0] + nx * l1, c[i + 1][1] + ny * l1) +
+      "L" + pt2(c[i + 1][0] - nx * r1, c[i + 1][1] - ny * r1) +
+      "L" + pt2(c[i][0] - nx * r0, c[i][1] - ny * r0) + "Z";
+    const here = Math.atan2(dy, dx);
+    if (prevAng !== null) {
+      const dt = here - prevAng;
+      const turn = Math.abs(Math.atan2(Math.sin(dt), Math.cos(dt)));
+      if (turn > 0.15) d += ringPath(c[i][0], c[i][1], w[i] / 2);
+    }
+    prevAng = here;
   }
-  const poly = left.slice();
-  const e = n - 1;
-  const thEnd = Math.atan2(ny[e], nx[e]);
-  for (let k = 1; k < 6; k++) {
-    const t = thEnd - (Math.PI * k) / 6;
-    poly.push([pts[e][0] + Math.cos(t) * w[e] / 2, pts[e][1] + Math.sin(t) * w[e] / 2]);
-  }
-  for (let i = n - 1; i >= 0; i--) poly.push(right[i]);
-  const thStart = Math.atan2(ny[0], nx[0]);
-  for (let k = 1; k < 6; k++) {
-    const t = thStart + Math.PI - (Math.PI * k) / 6;
-    poly.push([pts[0][0] + Math.cos(t) * w[0] / 2, pts[0][1] + Math.sin(t) * w[0] / 2]);
-  }
-  return polyPath(poly);
+  d += ringPath(c[0][0], c[0][1], w[0] / 2);
+  d += ringPath(c[n - 1][0], c[n - 1][1], w[n - 1] / 2);
+  return d;
 }
 
 function inkContentHeight(data) {
