@@ -150,7 +150,7 @@ function saveState() {
   writeChain = writeChain.then(async () => {
     const db = await openDb();
     let ok = false;
-    if (db) ok = await idbPut(db, "state", state);
+    if (db && !dbBroken) ok = await idbPut(db, "state", state);
     if (!ok) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -171,7 +171,8 @@ function saveState() {
 async function updateStorageInfo() {
   const el = document.getElementById("storageInfo");
   await openDb();
-  let text = "Storage: " + (dbOpen ? "IndexedDB (large)" : "browser storage (limited)");
+  const big = dbOpen && !dbBroken;
+  let text = "Storage: " + (big ? "IndexedDB (large)" : "browser storage (limited)");
   try {
     if (navigator.storage && navigator.storage.estimate) {
       const est = await navigator.storage.estimate();
