@@ -595,3 +595,70 @@ button:active {
   border-radius: 6px;
   overflow: hidden;
 }
+.style-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.style-prev {
+  display: block;
+  width: 84px;
+  height: 24px;
+  background: #ffffff;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.style-prev svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wheel-dot {
+  background: conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #06b6d4,
+    #3b82f6, #8b5cf6, #ec4899, #ef4444);
+}
+.wheel-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 200;
+  width: min(92vw, 340px);
+  background: #1e293b;
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+}
+.wheel-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  touch-action: none;
+}
+.wheel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.wheel-row input[type="range"] {
+  flex: 1;
+}
+.wheel-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: #7c3aed;
+}
+.wheel-hex {
+  font-family: monospace;
+}
