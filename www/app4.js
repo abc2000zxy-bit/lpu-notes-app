@@ -1,230 +1,291 @@
-// Part 4 of 6
-/* ---------- Ink helpers (strokes, gradients, SVG) ---------- */
+// Part 4 of 6: courses, tabs and note cards
+/* ---------- Courses, tabs, notes ---------- */
 
-function resetInk() {
-  ink = { strokes: [], h: 1400 };
+function changeTerm(newTerm) {
+  cancelEdit();
+  state.activeTerm = newTerm;
+  const termCourses = state.curriculum[newTerm] || [];
+  state.activeCourseCode = termCourses.length > 0 ? termCourses[0].code : "";
+  activeUnitFilter = "All";
+  saveState();
+  render();
+}
+
+function renderTabs() {
+  const tabsEl = document.getElementById("tabs");
+  const bannerEl = document.getElementById("activeCourseBanner");
+  const termCourses = state.curriculum[state.activeTerm] || [];
+  tabsEl.innerHTML = "";
+
+  termCourses.forEach((course) => {
+    const chip = document.createElement("div");
+    const isActive = course.code === state.activeCourseCode;
+    chip.className = "tab-chip" + (isActive ? " active" : "");
+
+    const btn = document.createElement("button");
+    btn.className = "tab-btn";
+    btn.textContent = course.code;
+    btn.onclick = () => {
+      cancelEdit();
+      state.activeCourseCode = course.code;
+      activeUnitFilter = "All";
+      saveState();
+      render();
+    };
+    chip.appendChild(btn);
+
+    if (termCourses.length > 1) {
+      const delBtn = document.createElement("button");
+      delBtn.className = "tab-del";
+      delBtn.textContent = "×";
+      delBtn.title = "Remove course";
+      delBtn.onclick = (e) => {
+        e.stopPropagation();
+        deleteSubject(course.code);
+      };
+      chip.appendChild(delBtn);
+    }
+    tabsEl.appendChild(chip);
+  });
+
+  const activeObj = termCourses.find((c) => c.code === state.activeCourseCode);
+  if (activeObj) {
+    bannerEl.style.display = "block";
+    bannerEl.textContent =
+      state.activeTerm + " • " + activeObj.code + ": " + activeObj.title;
+  } else {
+    bannerEl.style.display = "none";
+  }
+}
+
+function addSubject() {
+  const input = document.getElementById("newSubjectInput");
+  const raw = input.value.trim().toUpperCase();
+  if (!raw) return;
+  cancelEdit();
+
+  if (!state.curriculum[state.activeTerm]) state.curriculum[state.activeTerm] = [];
+  const termCourses = state.curriculum[state.activeTerm];
+
+  if (termCourses.some((c) => c.code === raw)) {
+    state.activeCourseCode = raw;
+    input.value = "";
+    saveState();
+    render();
+    return;
+  }
+
+  termCourses.push({ code: raw, title: "Elective / Custom Course" });
+  state.activeCourseCode = raw;
+  activeUnitFilter = "All";
+  input.value = "";
+  saveState();
+  render();
+}
+
+function deleteSubject(code) {
+  const msg = 'Remove "' + code + '" and delete its notes from ' + state.activeTerm + "?";
+  if (!confirm(msg)) return;
+  cancelEdit();
+
+  state.curriculum[state.activeTerm] =
+    state.curriculum[state.activeTerm].filter((c) => c.code !== code);
+  state.notes =
+    state.notes.filter((n) => !(n.term === state.activeTerm && n.subject === code));
+
+  const remaining = state.curriculum[state.activeTerm];
+  if (state.activeCourseCode === code) {
+    state.activeCourseCode = remaining.length > 0 ? remaining[0].code : "";
+  }
+  saveState();
+  render();
+}
+
+function renderUnitFilter() {
+  const bar = document.getElementById("unitFilterBar");
+  const units = [
+    "All", "Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6",
+    "Lab / Practical"
+  ];
+  bar.innerHTML = "";
+  units.forEach((u) => {
+    const b = document.createElement("button");
+    b.className = "unit-pill" + (activeUnitFilter === u ? " active" : "");
+    b.textContent = u;
+    b.onclick = () => setUnitFilter(u);
+    bar.appendChild(b);
+  });
+}
+
+function setUnitFilter(unit) {
+  activeUnitFilter = unit;
+  renderUnitFilter();
+  renderNotes();
+}
+
+function editNote(id) {
+  flushAutoSave();
+  const note = state.notes.find((n) => n.id === id);
+  if (!note) return;
+
+  editingNoteId = id;
+  document.getElementById("noteTitle").value = note.title;
+  document.getElementById("noteUnit").value = note.unit || "Unit 1";
+  document.getElementById("noteExamTag").value = note.examTag || "Regular";
+  document.getElementById("noteDate").value = note.date || getTodayDate();
+  document.getElementById("noteContent").value = note.content;
+  if (note.ink && note.ink.strokes) {
+    ink = {
+      h: note.ink.h || 1400,
+      tpl: note.ink.tpl || "lined",
+      bg: note.ink.bg || "#ffffff",
+      strokes: note.ink.strokes.slice()
+    };
+  } else {
+    ink = newInk();
+  }
   undoStack = [];
   redoStack = [];
   renderInkPreview();
+  updateEditorUI();
+  setStatus("Editing · auto-save on");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function round1(n) {
-  return Math.round(n * 10) / 10;
+function toggleStar(id) {
+  const note = state.notes.find((n) => n.id === id);
+  if (!note) return;
+  note.starred = !note.starred;
+  saveState();
+  renderNotes();
 }
 
-function safeColor(c) {
-  return /^#[0-9a-fA-F]{6}$/.test(c) ? c : "#111827";
+function togglePin(id) {
+  const note = state.notes.find((n) => n.id === id);
+  if (!note) return;
+  note.pinned = !note.pinned;
+  saveState();
+  renderNotes();
 }
 
-function gradKey(c) {
-  if (typeof c !== "string" || c.indexOf("g:") !== 0) return null;
-  return GRADIENTS[c.slice(2)] ? c.slice(2) : null;
+function toggleStarFilter() {
+  showOnlyStarred = !showOnlyStarred;
+  document
+    .getElementById("filterStarredBtn")
+    .classList.toggle("active", showOnlyStarred);
+  renderNotes();
 }
 
-function gradBox(pts) {
-  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
-  pts.forEach((p) => {
-    if (p[0] < x1) x1 = p[0];
-    if (p[1] < y1) y1 = p[1];
-    if (p[0] > x2) x2 = p[0];
-    if (p[1] > y2) y2 = p[1];
-  });
-  if (x2 - x1 < 1) x2 = x1 + 1;
-  if (y2 - y1 < 1) y2 = y1 + 1;
-  return [x1, y1, x2, y2];
+function deleteNote(id) {
+  if (!confirm("Delete this note?")) return;
+  if (editingNoteId === id) resetForm();
+  state.notes = state.notes.filter((note) => note.id !== id);
+  saveState();
+  renderNotes();
 }
 
-function strokeStyleFor(ctx, s) {
-  const k = gradKey(s.c);
-  if (!k) return safeColor(s.c);
-  const b = gradBox(s.p);
-  const g = ctx.createLinearGradient(b[0], b[1], b[2], b[3]);
-  const cols = GRADIENTS[k];
-  cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col));
-  return g;
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text == null ? "" : String(text);
+  return div.innerHTML;
 }
 
-function strokePath(pts) {
-  if (pts.length === 0) return "";
-  let d = "M" + pts[0][0] + " " + pts[0][1];
-  if (pts.length === 1) return d + "l0.1 0";
-  if (pts.length === 2) return d + "L" + pts[1][0] + " " + pts[1][1];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const mx = round1((pts[i][0] + pts[i + 1][0]) / 2);
-    const my = round1((pts[i][1] + pts[i + 1][1]) / 2);
-    d += "Q" + pts[i][0] + " " + pts[i][1] + " " + mx + " " + my;
-  }
-  const last = pts[pts.length - 1];
-  return d + "L" + last[0] + " " + last[1];
+function countWords(text) {
+  const t = (text || "").trim();
+  return t ? t.split(/\s+/).length : 0;
 }
 
-function inkContentHeight(data) {
-  let maxY = 0;
-  data.strokes.forEach((s) =>
-    s.p.forEach((pt) => {
-      if (pt[1] > maxY) maxY = pt[1];
-    })
+function renderNotes() {
+  const listEl = document.getElementById("notesList");
+  const statsEl = document.getElementById("statsLine");
+  const query = document.getElementById("searchInput").value.trim().toLowerCase();
+
+  const courseNotes = state.notes.filter(
+    (n) => n.term === state.activeTerm && n.subject === state.activeCourseCode
   );
-  return Math.min(data.h || 1400, Math.max(300, Math.ceil(maxY + 80)));
-}
+  const inkCount = courseNotes.filter((n) => n.ink && n.ink.strokes).length;
+  statsEl.textContent =
+    courseNotes.length + " notes · " +
+    courseNotes.filter((n) => n.starred).length + " starred · " +
+    inkCount + " with handwriting";
 
-function inkSvg(data) {
-  const h = inkContentHeight(data);
-  const seq = ++svgSeq;
-  let defs = "";
-  let body = '<rect width="' + PAD_W + '" height="' + h + '" fill="#ffffff"/>';
-  for (let y = RULE_GAP; y < h; y += RULE_GAP) {
-    body += '<line x1="0" x2="' + PAD_W + '" y1="' + y + '" y2="' + y +
-      '" stroke="#e2e8f0" stroke-width="2"/>';
+  let filtered = courseNotes.slice();
+  if (activeUnitFilter !== "All") {
+    filtered = filtered.filter((n) => n.unit === activeUnitFilter);
   }
-  data.strokes.forEach((s, i) => {
-    let paint = safeColor(s.c);
-    const k = gradKey(s.c);
-    if (k) {
-      const b = gradBox(s.p);
-      const id = "g" + seq + "_" + i;
-      defs += '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse"' +
-        ' x1="' + b[0] + '" y1="' + b[1] + '" x2="' + b[2] + '" y2="' + b[3] + '">';
-      GRADIENTS[k].forEach((col, j, arr) => {
-        defs += '<stop offset="' + round1(j / (arr.length - 1)) +
-          '" stop-color="' + col + '"/>';
-      });
-      defs += "</linearGradient>";
-      paint = "url(#" + id + ")";
-    }
-    const a = Number(s.a);
-    const alpha = a > 0 && a < 1
-      ? ' stroke-opacity="' + a + '" style="mix-blend-mode:multiply"'
-      : "";
-    body += '<path d="' + strokePath(s.p) + '" fill="none" stroke="' + paint +
-      '" stroke-width="' + (Number(s.w) || 4) + '"' + alpha +
-      ' stroke-linecap="round" stroke-linejoin="round"/>';
+  if (showOnlyStarred) {
+    filtered = filtered.filter((n) => n.starred);
+  }
+  if (query) {
+    filtered = filtered.filter(
+      (n) =>
+        (n.title || "").toLowerCase().includes(query) ||
+        (n.content || "").toLowerCase().includes(query) ||
+        (n.unit && n.unit.toLowerCase().includes(query))
+    );
+  }
+  filtered.sort((a, b) => {
+    const p = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (p !== 0) return p;
+    return ui.sort === "old" ? a.id - b.id : b.id - a.id;
   });
-  return '<svg class="ink-svg" viewBox="0 0 ' + PAD_W + " " + h + '">' +
-    "<defs>" + defs + "</defs>" + body + "</svg>";
-}
 
-function renderInkPreview() {
-  const box = document.getElementById("inkPreview");
-  const btn = document.getElementById("openPadBtn");
-  if (ink.strokes.length > 0) {
-    box.innerHTML = inkSvg(ink);
-    btn.textContent = "✍ Edit handwriting";
-  } else {
-    box.innerHTML = "";
-    btn.textContent = "✍ Write with pen";
+  if (filtered.length === 0) {
+    listEl.innerHTML =
+      '<p class="empty-state">No notes in <strong>' +
+      escapeHtml(state.activeCourseCode) +
+      "</strong> (" +
+      escapeHtml(activeUnitFilter) +
+      ").</p>";
+    return;
   }
-}
 
-/* ---------- Pen pad: canvas, zoom, pinch, tools ---------- */
-
-function padCanvasEl() {
-  return document.getElementById("padCanvas");
-}
-
-function padScrollEl() {
-  return document.getElementById("padScroll");
-}
-
-function padCtx() {
-  const canvas = padCanvasEl();
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(canvas.width / PAD_W, 0, 0, canvas.height / ink.h, 0, 0);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  return ctx;
-}
-
-function baseWidth() {
-  return Math.max(200, padScrollEl().clientWidth - 16);
-}
-
-function updateZoomLabel(z) {
-  document.getElementById("zoomVal").textContent = Math.round(z * 100) + "%";
-}
-
-function resizePad() {
-  const canvas = padCanvasEl();
-  const cssW = baseWidth() * pad.zoom;
-  const cssH = (ink.h / PAD_W) * cssW;
-  pad.scale = cssW / PAD_W;
-  let px = window.devicePixelRatio || 1;
-  while (cssW * px * cssH * px > MAX_PIXELS && px > 0.5) px *= 0.9;
-  pad.dpr = px;
-  canvas.style.width = cssW + "px";
-  canvas.style.height = cssH + "px";
-  canvas.width = Math.max(1, Math.round(cssW * px));
-  canvas.height = Math.max(1, Math.round(cssH * px));
-  redrawPad();
-  updateZoomLabel(pad.zoom);
-}
-
-function drawStroke(ctx, s) {
-  ctx.save();
-  const a = Number(s.a);
-  if (a > 0 && a < 1) {
-    ctx.globalAlpha = a;
-    ctx.globalCompositeOperation = "multiply";
-  }
-  ctx.strokeStyle = strokeStyleFor(ctx, s);
-  ctx.lineWidth = Number(s.w) || 4;
-  ctx.stroke(new Path2D(strokePath(s.p)));
-  ctx.restore();
-}
-
-function redrawPad() {
-  const canvas = padCanvasEl();
-  const ctx = padCtx();
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.restore();
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, PAD_W, ink.h);
-  ctx.strokeStyle = "#e2e8f0";
-  ctx.lineWidth = 2;
-  for (let y = RULE_GAP; y < ink.h; y += RULE_GAP) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(PAD_W, y);
-    ctx.stroke();
-  }
-  ink.strokes.forEach((s) => drawStroke(ctx, s));
-  if (pad.drawing) drawStroke(ctx, pad.drawing);
-}
-
-function scheduleRedraw() {
-  if (pad.raf) return;
-  pad.raf = requestAnimationFrame(() => {
-    pad.raf = 0;
-    redrawPad();
-  });
-}
-
-function padPoint(e) {
-  const rect = padCanvasEl().getBoundingClientRect();
-  const x = ((e.clientX - rect.left) / rect.width) * PAD_W;
-  const y = ((e.clientY - rect.top) / rect.height) * ink.h;
-  return [round1(clamp(x, 0, PAD_W)), round1(clamp(y, 0, ink.h))];
-}
-
-/* zoom */
-
-function clampZoom(z) {
-  return clamp(Math.round(z * 100) / 100, 0.5, 3);
-}
-
-function previewZoom(z, cx, cy) {
-  const canvas = padCanvasEl();
-  const scroll = padScrollEl();
-  const cr = canvas.getBoundingClientRect();
-  const fx = (cx - cr.left) / cr.width;
-  const fy = (cy - cr.top) / cr.height;
-  const cssW = baseWidth() * z;
-  canvas.style.width = cssW + "px";
-  canvas.style.height = (ink.h / PAD_W) * cssW + "px";
-  const nr = canvas.getBoundingClientRect();
-  scroll.scrollLeft += nr.left + fx * nr.width - cx;
-  scroll.scrollTop += nr.top + fy * nr.height - cy;
-  updateZoomLabel(z);
+  listEl.innerHTML = filtered
+    .map((note) => {
+      const hasInk = note.ink && note.ink.strokes && note.ink.strokes.length;
+      const inkMarkup = hasInk
+        ? '<div class="note-ink" onclick="openViewer(' + note.id + ')">' +
+          inkSvg(note.ink) + '<div class="ink-hint">Tap to zoom</div></div>'
+        : "";
+      const textMarkup = note.content
+        ? '<p class="note-body">' + escapeHtml(note.content) + "</p>"
+        : "";
+      const examBadge =
+        note.examTag && note.examTag !== "Regular"
+          ? '<span class="badge badge-exam">' + escapeHtml(note.examTag) + "</span>"
+          : "";
+      const words = countWords(note.content);
+      const wordBadge = words
+        ? '<span class="badge badge-date">' + words + " words</span>"
+        : "";
+      const inkBadge = hasInk ? '<span class="badge badge-ink">handwritten</span>' : "";
+      const cls = (note.starred ? " starred" : "") + (note.pinned ? " pinned" : "");
+      return (
+        '<article class="note-card' + cls + '">' +
+        '<div class="note-header">' +
+        '<h3 class="note-title">' + escapeHtml(note.title) + "</h3>" +
+        '<div class="note-actions">' +
+        '<button class="icon-btn btn-star" onclick="toggleStar(' + note.id + ')">' +
+        (note.starred ? "★" : "☆") + "</button>" +
+        '<button class="icon-btn btn-pin" onclick="togglePin(' + note.id + ')">' +
+        (note.pinned ? "Unpin" : "Pin") + "</button>" +
+        '<button class="icon-btn btn-edit" onclick="editNote(' + note.id + ')">' +
+        "Edit</button>" +
+        '<button class="icon-btn btn-delete" onclick="deleteNote(' + note.id + ')">' +
+        "Delete</button>" +
+        "</div></div>" +
+        '<div class="badges">' +
+        '<span class="badge badge-unit">' + escapeHtml(note.unit || "Unit 1") +
+        "</span>" +
+        examBadge +
+        '<span class="badge badge-date">' + escapeHtml(note.date || "") + "</span>" +
+        wordBadge +
+        inkBadge +
+        "</div>" +
+        textMarkup +
+        inkMarkup +
+        "</article>"
+      );
+    })
+    .join("");
 }
