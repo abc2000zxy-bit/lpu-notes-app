@@ -1,227 +1,295 @@
-// Part 3 of 6
-function addSubject() {
-  const input = document.getElementById("newSubjectInput");
-  const raw = input.value.trim().toUpperCase();
-  if (!raw) return;
-  cancelEdit();
+// Part 3 of 6: state, settings, backup, save and auto-save
+let state = freshState();
+let ui = loadUi();
+let editingNoteId = null;
+let showOnlyStarred = false;
+let activeUnitFilter = "All";
+let autoTimer = null;
+let storageWarned = false;
 
-  if (!state.curriculum[state.activeTerm]) state.curriculum[state.activeTerm] = [];
-  const termCourses = state.curriculum[state.activeTerm];
+const PAD_W = 1000;
+const PAD_MAX_H = 6000;
+const RULE_GAP = 60;
+const GRID_GAP = 50;
+const LINE_COL = "#d9e0ea";
+const PAGE_COLORS = ["#ffffff", "#fffbeb", "#ecfdf5", "#eff6ff"];
+const MAX_PIXELS = 12000000;
 
-  if (termCourses.some((c) => c.code === raw)) {
-    state.activeCourseCode = raw;
-    input.value = "";
-    saveState();
-    render();
-    return;
-  }
+let ink = newInk();
+let undoStack = [];
+let redoStack = [];
+let svgSeq = 0;
+let viewer = { zoom: 1 };
+let pad = {
+  tool: "pen", style: "ball", color: "#111827", size: 5, penOnly: false,
+  zoom: 1, scale: 1,
+  dpr: 1, drawing: null, pointerId: null, activeTool: "pen", erased: false,
+  eraseSnapshot: null, pan: null, touches: {}, pinch: null, raf: 0
+};
 
-  termCourses.push({ code: raw, title: "Elective / Custom Course" });
-  state.activeCourseCode = raw;
-  activeUnitFilter = "All";
-  input.value = "";
-  saveState();
-  render();
+function getTodayDate() {
+  const d = new Date();
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().split("T")[0];
 }
 
-function deleteSubject(code) {
-  const msg = 'Remove "' + code + '" and delete its notes from ' + state.activeTerm + "?";
-  if (!confirm(msg)) return;
-  cancelEdit();
-
-  state.curriculum[state.activeTerm] =
-    state.curriculum[state.activeTerm].filter((c) => c.code !== code);
-  state.notes =
-    state.notes.filter((n) => !(n.term === state.activeTerm && n.subject === code));
-
-  const remaining = state.curriculum[state.activeTerm];
-  if (state.activeCourseCode === code) {
-    state.activeCourseCode = remaining.length > 0 ? remaining[0].code : "";
-  }
-  saveState();
-  render();
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
 }
 
-function renderUnitFilter() {
-  const bar = document.getElementById("unitFilterBar");
-  const units = [
-    "All", "Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6",
-    "Lab / Practical"
-  ];
-  bar.innerHTML = "";
-  units.forEach((u) => {
-    const b = document.createElement("button");
-    b.className = "unit-pill" + (activeUnitFilter === u ? " active" : "");
-    b.textContent = u;
-    b.onclick = () => setUnitFilter(u);
-    bar.appendChild(b);
+/* ---------- Settings: theme, dark mode, text size, sort, backup ---------- */
+
+function saveUi() {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(ui));
+  } catch (e) {
+    console.error("Could not save settings:", e);
+  }
+}
+
+function applyUi() {
+  const root = document.documentElement;
+  root.setAttribute("data-theme", ui.theme);
+  root.setAttribute("data-dark", ui.dark ? "1" : "0");
+  root.style.setProperty("--fs", ui.fs + "px");
+  document.getElementById("darkBtn").textContent = "Dark: " + (ui.dark ? "ON" : "OFF");
+  document.getElementById("fontVal").textContent = ui.fs;
+  document.getElementById("sortSelect").value = ui.sort;
+  document.querySelectorAll(".theme-dot").forEach((b) => {
+    b.classList.toggle("active", b.dataset.name === ui.theme);
   });
 }
 
-function setUnitFilter(unit) {
-  activeUnitFilter = unit;
-  renderUnitFilter();
+function toggleSettings() {
+  const panel = document.getElementById("settingsPanel");
+  panel.style.display = panel.style.display === "none" ? "block" : "none";
+  if (panel.style.display === "block") updateStorageInfo();
+}
+
+function setTheme(name) {
+  ui.theme = name;
+  saveUi();
+  applyUi();
+}
+
+function toggleDark() {
+  ui.dark = !ui.dark;
+  saveUi();
+  applyUi();
+}
+
+function changeFont(delta) {
+  ui.fs = clamp(ui.fs + delta, 12, 24);
+  saveUi();
+  applyUi();
+}
+
+function setSort(value) {
+  ui.sort = value;
+  saveUi();
   renderNotes();
 }
 
-function editNote(id) {
-  flushAutoSave();
-  const note = state.notes.find((n) => n.id === id);
-  if (!note) return;
+function backupCopy() {
+  const text = JSON.stringify({ app: "lpu-notes", version: 2, state: state });
+  const box = document.getElementById("backupBox");
+  const msg = document.getElementById("backupMsg");
+  box.style.display = "block";
+  box.value = text;
+  box.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch (e) {
+    copied = false;
+  }
+  msg.textContent = copied
+    ? "Backup copied. Paste it into a safe chat or file."
+    : "Select all text in the box and copy it.";
+  document.getElementById("restoreGo").style.display = "none";
+}
 
-  editingNoteId = id;
-  document.getElementById("noteTitle").value = note.title;
-  document.getElementById("noteUnit").value = note.unit || "Unit 1";
-  document.getElementById("noteExamTag").value = note.examTag || "Regular";
-  document.getElementById("noteDate").value = note.date || getTodayDate();
-  document.getElementById("noteContent").value = note.content;
-  if (note.ink && note.ink.strokes) {
-    ink = { h: note.ink.h || 1400, strokes: note.ink.strokes.slice() };
+function showRestore() {
+  const box = document.getElementById("backupBox");
+  box.style.display = "block";
+  box.value = "";
+  document.getElementById("restoreGo").style.display = "inline-block";
+  document.getElementById("backupMsg").textContent =
+    "Paste your backup text, then tap Restore now.";
+}
+
+function restoreBackup() {
+  const msg = document.getElementById("backupMsg");
+  let data = null;
+  try {
+    data = JSON.parse(document.getElementById("backupBox").value);
+  } catch (e) {
+    msg.textContent = "That is not valid backup text.";
+    return;
+  }
+  const next = data && data.state ? data.state : data;
+  if (!next || !next.curriculum || !Array.isArray(next.notes)) {
+    msg.textContent = "That backup is missing notes or courses.";
+    return;
+  }
+  if (!confirm("Replace all notes on this phone with the backup?")) return;
+  clearTimeout(autoTimer);
+  autoTimer = null;
+  state = next;
+  state.activeTerm = state.activeTerm || "Term 1";
+  saveState();
+  resetForm();
+  document.getElementById("termSelect").value = state.activeTerm;
+  render();
+  msg.textContent = "Restored " + state.notes.length + " notes.";
+}
+
+/* ---------- Saving and auto-save ---------- */
+
+function saveState() {
+  writeChain = writeChain.then(async () => {
+    const db = await openDb();
+    let ok = false;
+    if (db) ok = await idbPut(db, "state", state);
+    if (!ok) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        ok = true;
+      } catch (e) {
+        console.error("Could not save notes:", e);
+      }
+    }
+    if (!ok && !storageWarned) {
+      storageWarned = true;
+      alert("Could not save. Phone storage may be full.");
+    }
+    return ok;
+  });
+  return writeChain;
+}
+
+async function updateStorageInfo() {
+  const el = document.getElementById("storageInfo");
+  await openDb();
+  let text = "Storage: " + (dbOpen ? "IndexedDB (large)" : "browser storage (limited)");
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      text += " · used " + (est.usage / 1048576).toFixed(1) + " MB";
+    }
+  } catch (e) {
+    console.error("Could not read storage size:", e);
+  }
+  el.textContent = text;
+}
+
+function setStatus(msg) {
+  ["saveStatus", "padStatus"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = msg;
+  });
+}
+
+function nowTime() {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function readForm() {
+  return {
+    title: document.getElementById("noteTitle").value.trim(),
+    unit: document.getElementById("noteUnit").value,
+    examTag: document.getElementById("noteExamTag").value,
+    date: document.getElementById("noteDate").value || getTodayDate(),
+    content: document.getElementById("noteContent").value.trim()
+  };
+}
+
+function updateEditorUI() {
+  document.getElementById("saveBtn").textContent = editingNoteId
+    ? "✓ Done · start new note"
+    : "✓ Save note";
+}
+
+function scheduleAutoSave() {
+  setStatus("Saving...");
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(autoSave, 700);
+}
+
+function autoSave() {
+  clearTimeout(autoTimer);
+  autoTimer = null;
+  const f = readForm();
+  const hasInk = ink.strokes.length > 0;
+  let note = editingNoteId ? state.notes.find((n) => n.id === editingNoteId) : null;
+  if (!note && !f.title && !f.content && !hasInk) {
+    setStatus("Auto-save on");
+    return;
+  }
+  const inkData = hasInk
+    ? { h: ink.h, tpl: ink.tpl, bg: ink.bg, strokes: ink.strokes.slice() }
+    : null;
+  if (note) {
+    note.title = f.title || "Untitled Lecture";
+    note.unit = f.unit;
+    note.examTag = f.examTag;
+    note.date = f.date;
+    note.content = f.content;
+    note.ink = inkData;
   } else {
-    ink = { strokes: [], h: 1400 };
+    note = {
+      id: Date.now(),
+      term: state.activeTerm,
+      subject: state.activeCourseCode,
+      title: f.title || "Untitled Lecture",
+      unit: f.unit,
+      examTag: f.examTag,
+      date: f.date,
+      content: f.content,
+      ink: inkData,
+      starred: f.examTag !== "Regular",
+      pinned: false
+    };
+    state.notes.unshift(note);
+    editingNoteId = note.id;
   }
-  undoStack = [];
-  redoStack = [];
-  renderInkPreview();
-  updateEditorUI();
-  setStatus("Editing · auto-save on");
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function toggleStar(id) {
-  const note = state.notes.find((n) => n.id === id);
-  if (!note) return;
-  note.starred = !note.starred;
-  saveState();
-  renderNotes();
-}
-
-function togglePin(id) {
-  const note = state.notes.find((n) => n.id === id);
-  if (!note) return;
-  note.pinned = !note.pinned;
-  saveState();
-  renderNotes();
-}
-
-function toggleStarFilter() {
-  showOnlyStarred = !showOnlyStarred;
-  document
-    .getElementById("filterStarredBtn")
-    .classList.toggle("active", showOnlyStarred);
-  renderNotes();
-}
-
-function deleteNote(id) {
-  if (!confirm("Delete this note?")) return;
-  if (editingNoteId === id) resetForm();
-  state.notes = state.notes.filter((note) => note.id !== id);
-  saveState();
-  renderNotes();
-}
-
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text == null ? "" : String(text);
-  return div.innerHTML;
-}
-
-function countWords(text) {
-  const t = (text || "").trim();
-  return t ? t.split(/\s+/).length : 0;
-}
-
-function renderNotes() {
-  const listEl = document.getElementById("notesList");
-  const statsEl = document.getElementById("statsLine");
-  const query = document.getElementById("searchInput").value.trim().toLowerCase();
-
-  const courseNotes = state.notes.filter(
-    (n) => n.term === state.activeTerm && n.subject === state.activeCourseCode
-  );
-  const inkCount = courseNotes.filter((n) => n.ink && n.ink.strokes).length;
-  statsEl.textContent =
-    courseNotes.length + " notes · " +
-    courseNotes.filter((n) => n.starred).length + " starred · " +
-    inkCount + " with handwriting";
-
-  let filtered = courseNotes.slice();
-  if (activeUnitFilter !== "All") {
-    filtered = filtered.filter((n) => n.unit === activeUnitFilter);
-  }
-  if (showOnlyStarred) {
-    filtered = filtered.filter((n) => n.starred);
-  }
-  if (query) {
-    filtered = filtered.filter(
-      (n) =>
-        (n.title || "").toLowerCase().includes(query) ||
-        (n.content || "").toLowerCase().includes(query) ||
-        (n.unit && n.unit.toLowerCase().includes(query))
-    );
-  }
-  filtered.sort((a, b) => {
-    const p = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
-    if (p !== 0) return p;
-    return ui.sort === "old" ? a.id - b.id : b.id - a.id;
+  saveState().then((ok) => {
+    if (autoTimer) return;
+    setStatus(ok ? "✓ Saved " + nowTime() : "⚠ Not saved");
   });
-
-  if (filtered.length === 0) {
-    listEl.innerHTML =
-      '<p class="empty-state">No notes in <strong>' +
-      escapeHtml(state.activeCourseCode) +
-      "</strong> (" +
-      escapeHtml(activeUnitFilter) +
-      ").</p>";
-    return;
-  }
-
-  listEl.innerHTML = filtered
-    .map((note) => {
-      const hasInk = note.ink && note.ink.strokes && note.ink.strokes.length;
-      const inkMarkup = hasInk
-        ? '<div class="note-ink" onclick="openViewer(' + note.id + ')">' +
-          inkSvg(note.ink) + '<div class="ink-hint">Tap to zoom</div></div>'
-        : "";
-      const textMarkup = note.content
-        ? '<p class="note-body">' + escapeHtml(note.content) + "</p>"
-        : "";
-      const examBadge =
-        note.examTag && note.examTag !== "Regular"
-          ? '<span class="badge badge-exam">' + escapeHtml(note.examTag) + "</span>"
-          : "";
-      const words = countWords(note.content);
-      const wordBadge = words
-        ? '<span class="badge badge-date">' + words + " words</span>"
-        : "";
-      const inkBadge = hasInk ? '<span class="badge badge-ink">handwritten</span>' : "";
-      const cls = (note.starred ? " starred" : "") + (note.pinned ? " pinned" : "");
-      return (
-        '<article class="note-card' + cls + '">' +
-        '<div class="note-header">' +
-        '<h3 class="note-title">' + escapeHtml(note.title) + "</h3>" +
-        '<div class="note-actions">' +
-        '<button class="icon-btn btn-star" onclick="toggleStar(' + note.id + ')">' +
-        (note.starred ? "★" : "☆") + "</button>" +
-        '<button class="icon-btn btn-pin" onclick="togglePin(' + note.id + ')">' +
-        (note.pinned ? "Unpin" : "Pin") + "</button>" +
-        '<button class="icon-btn btn-edit" onclick="editNote(' + note.id + ')">' +
-        "Edit</button>" +
-        '<button class="icon-btn btn-delete" onclick="deleteNote(' + note.id + ')">' +
-        "Delete</button>" +
-        "</div></div>" +
-        '<div class="badges">' +
-        '<span class="badge badge-unit">' + escapeHtml(note.unit || "Unit 1") +
-        "</span>" +
-        examBadge +
-        '<span class="badge badge-date">' + escapeHtml(note.date || "") + "</span>" +
-        wordBadge +
-        inkBadge +
-        "</div>" +
-        textMarkup +
-        inkMarkup +
-        "</article>"
-      );
-    })
-    .join("");
+  updateEditorUI();
+  renderNotes();
 }
+
+function flushAutoSave() {
+  if (autoTimer) autoSave();
+}
+
+function resetForm() {
+  clearTimeout(autoTimer);
+  autoTimer = null;
+  editingNoteId = null;
+  document.getElementById("noteTitle").value = "";
+  document.getElementById("noteUnit").value = "Unit 1";
+  document.getElementById("noteExamTag").value = "Regular";
+  document.getElementById("noteDate").value = getTodayDate();
+  document.getElementById("noteContent").value = "";
+  resetInk();
+  updateEditorUI();
+  setStatus("Auto-save on");
+}
+
+function cancelEdit() {
+  flushAutoSave();
+  resetForm();
+}
+
+function saveNote() {
+  autoSave();
+  resetForm();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flushAutoSave();
+});
+window.addEventListener("pagehide", flushAutoSave);
