@@ -70,6 +70,7 @@
       <button id="restoreGo" class="set-btn" style="display:none;"
               onclick="restoreBackup()">Restore now</button>
       <div class="set-msg" id="backupMsg"></div>
+      <div class="set-msg" id="storageInfo"></div>
     </section>
 
     <div class="tabs-wrapper">
@@ -143,6 +144,16 @@
             <i style="width:11px;height:11px"></i></button>
         </div>
         <div class="pad-row">
+          <button class="pad-btn" data-style="ball"
+                  onclick="setStyle('ball')">Ball pen</button>
+          <button class="pad-btn" data-style="fountain"
+                  onclick="setStyle('fountain')">Fountain</button>
+          <button class="pad-btn" data-style="brush"
+                  onclick="setStyle('brush')">Brush</button>
+          <button class="pad-btn" data-style="pencil"
+                  onclick="setStyle('pencil')">Pencil</button>
+        </div>
+        <div class="pad-row">
           <button class="dot active" data-color="#111827" style="background:#111827"
                   onclick="setColor('#111827')"></button>
           <button class="dot" data-color="#1d4ed8" style="background:#1d4ed8"
@@ -170,6 +181,25 @@
           <button class="pad-btn" onclick="padMoreSpace()">+ Space</button>
           <button class="pad-btn" id="penOnlyBtn"
                   onclick="togglePenOnly()">Pen only: OFF</button>
+        </div>
+        <div class="pad-row">
+          <button class="pad-btn" data-tpl="lined"
+                  onclick="setTemplate('lined')">Lined</button>
+          <button class="pad-btn" data-tpl="grid"
+                  onclick="setTemplate('grid')">Grid</button>
+          <button class="pad-btn" data-tpl="dots"
+                  onclick="setTemplate('dots')">Dots</button>
+          <button class="pad-btn" data-tpl="blank"
+                  onclick="setTemplate('blank')">Blank</button>
+          <span class="pad-sep"></span>
+          <button class="dot active" data-bg="#ffffff" style="background:#ffffff"
+                  onclick="setPageColor('#ffffff')"></button>
+          <button class="dot" data-bg="#fffbeb" style="background:#fffbeb"
+                  onclick="setPageColor('#fffbeb')"></button>
+          <button class="dot" data-bg="#ecfdf5" style="background:#ecfdf5"
+                  onclick="setPageColor('#ecfdf5')"></button>
+          <button class="dot" data-bg="#eff6ff" style="background:#eff6ff"
+                  onclick="setPageColor('#eff6ff')"></button>
         </div>
       </div>
       <div class="pad-row">
