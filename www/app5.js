@@ -1,4 +1,118 @@
-// Part 5 of 6
+// Part 5 of 6: pen pad drawing, zoom and pinch
+/* ---------- Pen pad: canvas, zoom, pinch, tools ---------- */
+
+function padCanvasEl() {
+  return document.getElementById("padCanvas");
+}
+
+function padScrollEl() {
+  return document.getElementById("padScroll");
+}
+
+function padCtx() {
+  const canvas = padCanvasEl();
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(canvas.width / PAD_W, 0, 0, canvas.height / ink.h, 0, 0);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  return ctx;
+}
+
+function baseWidth() {
+  return Math.max(200, padScrollEl().clientWidth - 16);
+}
+
+function updateZoomLabel(z) {
+  document.getElementById("zoomVal").textContent = Math.round(z * 100) + "%";
+}
+
+function resizePad() {
+  const canvas = padCanvasEl();
+  const cssW = baseWidth() * pad.zoom;
+  const cssH = (ink.h / PAD_W) * cssW;
+  pad.scale = cssW / PAD_W;
+  let px = window.devicePixelRatio || 1;
+  while (cssW * px * cssH * px > MAX_PIXELS && px > 0.5) px *= 0.9;
+  pad.dpr = px;
+  canvas.style.width = cssW + "px";
+  canvas.style.height = cssH + "px";
+  canvas.width = Math.max(1, Math.round(cssW * px));
+  canvas.height = Math.max(1, Math.round(cssH * px));
+  redrawPad();
+  updateZoomLabel(pad.zoom);
+}
+
+function drawStroke(ctx, s) {
+  ctx.save();
+  const a = Number(s.a);
+  if (a > 0 && a < 1) {
+    ctx.globalAlpha = a;
+    ctx.globalCompositeOperation = "multiply";
+  }
+  if (isOutline(s)) {
+    ctx.fillStyle = strokeStyleFor(ctx, s);
+    ctx.fill(new Path2D(outlinePath(s)));
+  } else {
+    ctx.strokeStyle = strokeStyleFor(ctx, s);
+    ctx.lineWidth = Number(s.w) || 4;
+    ctx.stroke(new Path2D(strokePath(s.p)));
+  }
+  ctx.restore();
+}
+
+function redrawPad() {
+  const canvas = padCanvasEl();
+  const ctx = padCtx();
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  drawPage(ctx, ink.tpl, ink.bg, ink.h);
+  ink.strokes.forEach((s) => drawStroke(ctx, s));
+  if (pad.drawing) drawStroke(ctx, pad.drawing);
+}
+
+function scheduleRedraw() {
+  if (pad.raf) return;
+  pad.raf = requestAnimationFrame(() => {
+    pad.raf = 0;
+    redrawPad();
+  });
+}
+
+function pressureOf(e) {
+  if (e.pointerType !== "pen") return 0.5;
+  return e.pressure > 0 ? round2(e.pressure) : 0.5;
+}
+
+function padPoint(e) {
+  const rect = padCanvasEl().getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * PAD_W;
+  const y = ((e.clientY - rect.top) / rect.height) * ink.h;
+  return [round1(clamp(x, 0, PAD_W)), round1(clamp(y, 0, ink.h)), pressureOf(e)];
+}
+
+/* zoom */
+
+function clampZoom(z) {
+  return clamp(Math.round(z * 100) / 100, 0.5, 3);
+}
+
+function previewZoom(z, cx, cy) {
+  const canvas = padCanvasEl();
+  const scroll = padScrollEl();
+  const cr = canvas.getBoundingClientRect();
+  const fx = (cx - cr.left) / cr.width;
+  const fy = (cy - cr.top) / cr.height;
+  const cssW = baseWidth() * z;
+  canvas.style.width = cssW + "px";
+  canvas.style.height = (ink.h / PAD_W) * cssW + "px";
+  const nr = canvas.getBoundingClientRect();
+  scroll.scrollLeft += nr.left + fx * nr.width - cx;
+  scroll.scrollTop += nr.top + fy * nr.height - cy;
+  updateZoomLabel(z);
+}
+
 function setZoom(z, cx, cy) {
   z = clampZoom(z);
   if (cx === undefined) {
@@ -89,7 +203,8 @@ function pushUndoSnapshot(snap) {
 function liveSegment(a, b) {
   const ctx = padCtx();
   ctx.strokeStyle = strokeStyleFor(ctx, pad.drawing);
-  ctx.lineWidth = pad.drawing.w;
+  const t = pad.drawing.t;
+  ctx.lineWidth = t ? penWidth(t, pad.drawing.w, b[2]) : pad.drawing.w;
   ctx.beginPath();
   ctx.moveTo(a[0], a[1]);
   ctx.lineTo(b[0], b[1]);
@@ -97,153 +212,3 @@ function liveSegment(a, b) {
 }
 
 /* pointer handling: pen/mouse/finger drawing, pan, pinch zoom */
-
-function startPan(e) {
-  const scroll = padScrollEl();
-  pad.pan = {
-    id: e.pointerId, x: e.clientX, y: e.clientY,
-    left: scroll.scrollLeft, top: scroll.scrollTop
-  };
-}
-
-function cancelStroke() {
-  if (pad.activeTool === "eraser") {
-    if (pad.erased) {
-      pushUndoSnapshot(pad.eraseSnapshot);
-      inkChanged();
-    }
-  } else {
-    pad.drawing = null;
-  }
-  pad.pointerId = null;
-  redrawPad();
-}
-
-function padDown(e) {
-  const canvas = padCanvasEl();
-  e.preventDefault();
-  if (e.pointerType === "touch") {
-    pad.touches[e.pointerId] = { x: e.clientX, y: e.clientY };
-    canvas.setPointerCapture(e.pointerId);
-    if (touchList().length >= 2) {
-      if (pad.pointerId !== null) cancelStroke();
-      if (!pad.pinch) startPinch();
-      return;
-    }
-    if (pad.tool === "hand" || pad.penOnly) {
-      startPan(e);
-      return;
-    }
-  } else if (pad.tool === "hand") {
-    canvas.setPointerCapture(e.pointerId);
-    startPan(e);
-    return;
-  }
-  if (pad.pointerId !== null || pad.pinch) return;
-  canvas.setPointerCapture(e.pointerId);
-  pad.pointerId = e.pointerId;
-  const pt = padPoint(e);
-  const eraserEnd = e.pointerType === "pen" && (e.buttons & 32) !== 0;
-  pad.activeTool = pad.tool === "eraser" || eraserEnd ? "eraser" : pad.tool;
-  if (pad.activeTool === "eraser") {
-    pad.erased = false;
-    pad.eraseSnapshot = ink.strokes.slice();
-    eraseAt(pt);
-    return;
-  }
-  const marker = pad.activeTool === "marker";
-  pad.drawing = { c: pad.color, w: marker ? 24 : pad.size, p: [pt] };
-  if (marker) {
-    pad.drawing.a = 0.35;
-    scheduleRedraw();
-  } else {
-    liveSegment(pt, [pt[0] + 0.1, pt[1]]);
-  }
-}
-
-function padAddPoint(pt) {
-  if (pad.activeTool === "eraser") {
-    eraseAt(pt);
-    return;
-  }
-  const d = pad.drawing;
-  if (!d) return;
-  const last = d.p[d.p.length - 1];
-  if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 1.5) return;
-  d.p.push(pt);
-  if (d.a) scheduleRedraw();
-  else liveSegment(last, pt);
-}
-
-function padMove(e) {
-  if (e.pointerType === "touch" && pad.touches[e.pointerId]) {
-    pad.touches[e.pointerId] = { x: e.clientX, y: e.clientY };
-  }
-  if (pad.pinch) {
-    e.preventDefault();
-    movePinch();
-    return;
-  }
-  if (pad.pan && e.pointerId === pad.pan.id) {
-    const scroll = padScrollEl();
-    scroll.scrollLeft = pad.pan.left - (e.clientX - pad.pan.x);
-    scroll.scrollTop = pad.pan.top - (e.clientY - pad.pan.y);
-    return;
-  }
-  if (e.pointerId !== pad.pointerId) return;
-  e.preventDefault();
-  const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-  (list.length ? list : [e]).forEach((ev) => padAddPoint(padPoint(ev)));
-}
-
-function padEnd(e, cancelled) {
-  if (e.pointerType === "touch") delete pad.touches[e.pointerId];
-  if (pad.pinch) {
-    if (touchList().length < 2) endPinch();
-    return;
-  }
-  if (pad.pan && e.pointerId === pad.pan.id) {
-    pad.pan = null;
-    return;
-  }
-  if (e.pointerId !== pad.pointerId) return;
-  pad.pointerId = null;
-  if (pad.activeTool === "eraser") {
-    if (pad.erased) {
-      pushUndoSnapshot(pad.eraseSnapshot);
-      inkChanged();
-    }
-    return;
-  }
-  if (pad.drawing && !cancelled) {
-    pushUndoSnapshot(ink.strokes.slice());
-    ink.strokes.push(pad.drawing);
-    inkChanged();
-  }
-  pad.drawing = null;
-  redrawPad();
-}
-
-/* toolbar */
-
-function updatePadUI() {
-  document.querySelectorAll("[data-tool]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tool === pad.tool);
-  });
-  document.querySelectorAll("[data-color]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.color === pad.color);
-  });
-  document.querySelectorAll("[data-size]").forEach((b) => {
-    b.classList.toggle("active", Number(b.dataset.size) === pad.size);
-  });
-  const penBtn = document.getElementById("penOnlyBtn");
-  penBtn.textContent = "Pen only: " + (pad.penOnly ? "ON" : "OFF");
-  penBtn.classList.toggle("active", pad.penOnly);
-  document.getElementById("undoBtn").disabled = undoStack.length === 0;
-  document.getElementById("redoBtn").disabled = redoStack.length === 0;
-}
-
-function setTool(tool) {
-  pad.tool = tool;
-  updatePadUI();
-}
